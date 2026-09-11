@@ -88,14 +88,14 @@
         <div class="section-heading">
           <div>
             <p class="section-number">02 / Web Explorer</p>
-            <h2 id="explorer-title">Explore Any Web Page</h2>
+            <h2 id="explorer-title">Explore Any Website</h2>
           </div>
-          <p>Firecrawl · One public page per request</p>
+          <p>Firecrawl · Controlled exploration depth</p>
         </div>
 
         <p class="explorer-intro">
-          RSS helps us discover new stories. Enter a different public webpage here to retrieve
-          its main content directly—even when it is not part of our prepared news feeds.
+          Enter a public webpage and choose how many rounds of internal links Firecrawl may
+          follow. Every exploration stays within a 25-page classroom limit.
         </p>
 
         <form id="web-explorer-form" class="explorer-form" novalidate>
@@ -112,16 +112,26 @@
               required
             >
           </label>
+          <label class="depth-field" for="explore-depth">
+            <span>Explore Depth</span>
+            <select id="explore-depth" name="depth" aria-describedby="explorer-note">
+              <option value="0">0 — This page only</option>
+              <option value="1">1 — This page + links on it</option>
+              <option value="2">2 — Two link levels</option>
+              <option value="3">3 — Three link levels</option>
+            </select>
+          </label>
           <button
             class="scrape-button"
-            id="scrape-page"
+            id="explore-site"
             type="submit"
             aria-controls="explorer-result"
-          >Scrape Page</button>
+          >Explore Site</button>
         </form>
 
         <p class="explorer-note" id="explorer-note">
-          One click retrieves one page. No links or subpages are followed.
+          Depth 0 reads only this page. Depth is how many rounds of internal links the crawler
+          may follow; external sites and subdomains stay excluded.
         </p>
         <section
           id="explorer-result"

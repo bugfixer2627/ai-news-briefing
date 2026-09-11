@@ -228,14 +228,16 @@ h1 {
 }
 
 .filter-field span,
-.url-field span {
+.url-field span,
+.depth-field span {
   color: #c3c8d3;
   font-size: 0.76rem;
   font-weight: 700;
 }
 
 .filter-field input,
-.url-field input {
+.url-field input,
+.depth-field select {
   width: 100%;
   min-height: 48px;
   padding: 0.75rem 1rem;
@@ -244,6 +246,7 @@ h1 {
   outline: none;
   color: #f7f8ff;
   background: #0a0e17;
+  font: inherit;
 }
 
 .filter-field input::placeholder,
@@ -253,7 +256,8 @@ h1 {
 }
 
 .filter-field input:focus,
-.url-field input:focus {
+.url-field input:focus,
+.depth-field select:focus {
   border-color: #a99dff;
   box-shadow: 0 0 0 3px rgba(169, 157, 255, 0.16);
 }
@@ -268,7 +272,9 @@ h1 {
   box-shadow: 0 0 0 3px rgba(255, 118, 118, 0.14);
 }
 
-.filter-field input:disabled {
+.filter-field input:disabled,
+.url-field input:disabled,
+.depth-field select:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -451,7 +457,7 @@ h1 {
 
 .explorer-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 250px) auto;
   align-items: end;
   gap: 1rem;
   padding: 1.25rem;
@@ -460,9 +466,14 @@ h1 {
   background: linear-gradient(135deg, rgba(117, 92, 255, 0.11), rgba(15, 20, 32, 0.86));
 }
 
-.url-field {
+.url-field,
+.depth-field {
   display: grid;
   gap: 0.5rem;
+}
+
+.depth-field select {
+  cursor: pointer;
 }
 
 .scrape-button {
@@ -490,6 +501,10 @@ h1 {
 .explorer-result.error {
   border-color: rgba(255, 118, 118, 0.34);
   background: rgba(60, 19, 29, 0.34);
+}
+
+.explorer-result.warning {
+  border-color: rgba(255, 190, 100, 0.34);
 }
 
 .explorer-kicker {
@@ -542,6 +557,105 @@ h1 {
 .explorer-result .original-link {
   display: inline-block;
   margin-top: 1.35rem;
+}
+
+.crawl-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin: 1.25rem 0;
+}
+
+.crawl-summary-item {
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(8, 11, 21, 0.48);
+}
+
+.crawl-summary dt {
+  color: #858da0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.crawl-summary dd {
+  margin: 0.4rem 0 0;
+  overflow-wrap: anywhere;
+  color: #e5e7ee;
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.crawl-result-message,
+.crawl-limit-message {
+  margin: 0 0 1rem;
+  color: #aeb5c3;
+}
+
+.crawl-limit-message {
+  color: #ffd395;
+  font-weight: 750;
+}
+
+.crawl-page-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.crawl-page-card {
+  min-width: 0;
+  padding: 1.15rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(8, 11, 21, 0.62);
+}
+
+.crawl-page-number {
+  margin: 0 0 0.5rem;
+  color: #9d92ef;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.crawl-page-card h4 {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.3;
+}
+
+.crawl-page-url {
+  display: block;
+  margin-top: 0.45rem;
+  overflow-wrap: anywhere;
+  color: #9187d3;
+  font-size: 0.73rem;
+}
+
+.crawl-page-excerpt {
+  margin: 0.8rem 0 0;
+  color: #b9c0cc;
+  font-size: 0.88rem;
+  line-height: 1.58;
+}
+
+.crawl-page-card .original-link {
+  margin-top: 0.85rem;
+  padding-inline: 0;
+}
+
+.crawl-empty-state {
+  padding: 1.5rem;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  color: #969faf;
+  text-align: center;
 }
 
 .job-scout {
@@ -831,6 +945,8 @@ footer span {
 
   .controls,
   .explorer-form,
+  .crawl-summary,
+  .crawl-page-list,
   .job-source-grid,
   .article-card {
     grid-template-columns: 1fr;

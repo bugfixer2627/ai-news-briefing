@@ -5,7 +5,9 @@ const articleList = document.querySelector("#article-list");
 const deepReadPanel = document.querySelector("#deep-read-panel");
 const explorerForm = document.querySelector("#web-explorer-form");
 const pageUrlInput = document.querySelector("#page-url");
-const scrapeButton = document.querySelector("#scrape-page");
+const depthSelect = document.querySelector("#explore-depth");
+const exploreButton = document.querySelector("#explore-site");
+const explorerNote = document.querySelector("#explorer-note");
 const explorerResult = document.querySelector("#explorer-result");
 const jobScoutForm = document.querySelector("#job-scout-form");
 const jobUrlInputs = [...document.querySelectorAll(".job-source-field input")];
@@ -254,13 +256,17 @@ async function loadNews() {
   }
 }
 
-function showExplorerLoading(url) {
+function showExplorerLoading(url, depth, message) {
   explorerResult.hidden = false;
   explorerResult.setAttribute("aria-busy", "true");
   explorerResult.className = "explorer-result";
   explorerResult.replaceChildren(
-    createElement("p", "explorer-kicker", "Retrieving one public page"),
-    createElement("h3", "", "Web Explorer is reading the page…"),
+    createElement(
+      "p",
+      "explorer-kicker",
+      depth === 0 ? "Retrieving one public page" : `Site exploration · Depth ${depth}`,
+    ),
+    createElement("h3", "", message),
     createElement("p", "explorer-url", url),
   );
 }
@@ -303,9 +309,139 @@ function showExplorerError(message) {
   explorerResult.focus({ preventScroll: true });
 }
 
+function createCrawlPageCard(page, index) {
+  const card = createElement("article", "crawl-page-card");
+  const number = createElement("p", "crawl-page-number", `Page ${index + 1}`);
+  const title = createElement("h4", "", page.title || "Untitled page");
+  const url = createElement("a", "crawl-page-url", page.url);
+  url.href = page.url;
+  url.target = "_blank";
+  url.rel = "noopener noreferrer";
+
+  const excerpt = createElement(
+    "p",
+    "crawl-page-excerpt",
+    page.excerpt || "No readable excerpt was returned.",
+  );
+  const openLink = createElement("a", "original-link", "Open Page ↗");
+  openLink.href = page.url;
+  openLink.target = "_blank";
+  openLink.rel = "noopener noreferrer";
+  card.append(number, title, url, excerpt, openLink);
+  return card;
+}
+
+function showCrawlResult(payload, startingUrl, depth) {
+  const pageCount = Array.isArray(payload.pages) ? payload.pages.length : 0;
+  explorerResult.hidden = false;
+  explorerResult.setAttribute("aria-busy", "false");
+  explorerResult.className = `explorer-result${payload.status === "completed" ? "" : " warning"}`;
+  explorerResult.replaceChildren(
+    createElement("p", "explorer-kicker", "Site Exploration Result"),
+    createElement("h3", "", "Site Exploration Result"),
+  );
+
+  const summary = createElement("dl", "crawl-summary");
+  const addSummaryItem = (term, value) => {
+    const item = createElement("div", "crawl-summary-item");
+    item.append(createElement("dt", "", term), createElement("dd", "", value));
+    summary.append(item);
+  };
+  addSummaryItem("Starting URL", startingUrl);
+  addSummaryItem("Selected depth", String(depth));
+  addSummaryItem("Pages retrieved", String(pageCount));
+  addSummaryItem("Page cap", payload.capReached ? "Reached (25 pages)" : "Not reached");
+  explorerResult.append(summary);
+
+  if (payload.message) {
+    explorerResult.append(
+      createElement(
+        "p",
+        payload.capReached ? "crawl-limit-message" : "crawl-result-message",
+        payload.message,
+      ),
+    );
+  }
+
+  if (pageCount) {
+    const pageList = createElement("div", "crawl-page-list");
+    payload.pages.forEach((page, index) => pageList.append(createCrawlPageCard(page, index)));
+    explorerResult.append(pageList);
+  } else {
+    explorerResult.append(
+      createElement("p", "crawl-empty-state", "No readable pages were returned by this crawl."),
+    );
+  }
+  explorerResult.focus({ preventScroll: true });
+}
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function pollCrawl(id, startingUrl, depth) {
+  const query = new URLSearchParams({ id, url: startingUrl });
+
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    await wait(attempt === 0 ? 3000 : 20000);
+    const response = await fetch(`/api/crawl/status?${query}`);
+    const payload = await readJson(response);
+    if (response.status === 429) {
+      showExplorerLoading(
+        startingUrl,
+        depth,
+        "Firecrawl is briefly rate-limited. Progress checking will resume...",
+      );
+      continue;
+    }
+    if (!response.ok) throw new Error(payload.error || "The crawl status could not be retrieved.");
+
+    if (["completed", "failed", "cancelled"].includes(payload.status)) return payload;
+    showExplorerLoading(startingUrl, depth, payload.message || "Exploring site...");
+  }
+
+  throw new Error("The crawl is taking longer than expected. Please try again shortly.");
+}
+
+async function scrapeSinglePage(url) {
+  showExplorerLoading(url, 0, "Reading page...");
+  const response = await fetch("/api/scrape", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  const payload = await readJson(response);
+  if (!response.ok) {
+    const error = new Error(payload.error || "The webpage could not be retrieved.");
+    error.isInputError = response.status === 400;
+    throw error;
+  }
+  showExplorerResult(payload);
+}
+
+async function crawlSite(url, depth) {
+  showExplorerLoading(url, depth, "Starting crawl...");
+  const startResponse = await fetch("/api/crawl", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, depth }),
+  });
+  const startPayload = await readJson(startResponse);
+  if (!startResponse.ok) {
+    const error = new Error(startPayload.error || "The site exploration could not be started.");
+    error.isInputError = startResponse.status === 400;
+    throw error;
+  }
+
+  showExplorerLoading(startPayload.startingUrl || url, depth, "Exploring site...");
+  const result = await pollCrawl(startPayload.id, startPayload.startingUrl || url, depth);
+  showCrawlResult(result, startPayload.startingUrl || url, depth);
+}
+
 async function explorePage(event) {
   event.preventDefault();
   const url = pageUrlInput.value.trim();
+  const depth = Number(depthSelect.value);
 
   if (!url) {
     pageUrlInput.setAttribute("aria-invalid", "true");
@@ -315,35 +451,34 @@ async function explorePage(event) {
   }
 
   pageUrlInput.removeAttribute("aria-invalid");
-  scrapeButton.disabled = true;
-  scrapeButton.setAttribute("aria-busy", "true");
-  scrapeButton.textContent = "Scraping page…";
-  showExplorerLoading(url);
+  pageUrlInput.disabled = true;
+  depthSelect.disabled = true;
+  exploreButton.disabled = true;
+  exploreButton.setAttribute("aria-busy", "true");
+  exploreButton.textContent = depth === 0 ? "Reading page…" : "Exploring site…";
 
   try {
-    const response = await fetch("/api/scrape", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
-    });
-    const payload = await readJson(response);
-
-    if (!response.ok) {
-      const requestError = new Error(payload.error || "The webpage could not be retrieved.");
-      requestError.isInputError = response.status === 400;
-      throw requestError;
-    }
-
-    showExplorerResult(payload);
+    if (depth === 0) await scrapeSinglePage(url);
+    else await crawlSite(url, depth);
   } catch (error) {
     if (error.isInputError) pageUrlInput.setAttribute("aria-invalid", "true");
     else pageUrlInput.removeAttribute("aria-invalid");
     showExplorerError(error.message || "The webpage could not be retrieved.");
   } finally {
-    scrapeButton.disabled = false;
-    scrapeButton.setAttribute("aria-busy", "false");
-    scrapeButton.textContent = "Scrape Page";
+    pageUrlInput.disabled = false;
+    depthSelect.disabled = false;
+    exploreButton.disabled = false;
+    exploreButton.setAttribute("aria-busy", "false");
+    exploreButton.textContent = "Explore Site";
   }
+}
+
+function updateExplorerNote() {
+  const depth = Number(depthSelect.value);
+  explorerNote.textContent =
+    depth === 0
+      ? "Depth 0 reads only this page. No links or subpages are followed."
+      : `Depth ${depth} allows ${depth} round${depth === 1 ? "" : "s"} of internal links, up to 25 pages. External sites and subdomains stay excluded.`;
 }
 
 const sourceStatusLabels = {
@@ -576,6 +711,7 @@ loadButton.addEventListener("click", loadNews);
 filterInput.addEventListener("input", applyFilter);
 explorerForm.addEventListener("submit", explorePage);
 pageUrlInput.addEventListener("input", () => pageUrlInput.removeAttribute("aria-invalid"));
+depthSelect.addEventListener("change", updateExplorerNote);
 jobScoutForm.addEventListener("submit", scanJobPages);
 clearJobsButton.addEventListener("click", clearJobScout);
 jobUrlInputs.forEach((input, index) => {
@@ -592,3 +728,5 @@ articleList.addEventListener("click", (event) => {
   const article = loadedArticles.find((item) => item.id === button.dataset.articleId);
   if (article) loadDeepRead(article);
 });
+
+updateExplorerNote();
