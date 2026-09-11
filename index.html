@@ -134,6 +134,86 @@
           hidden
         ></section>
       </section>
+
+      <section class="job-scout" aria-labelledby="job-scout-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-number">03 / Opportunity Scanner</p>
+            <h2 id="job-scout-title">Junior Job Scout</h2>
+          </div>
+          <p>Firecrawl · Compare up to five public sources</p>
+        </div>
+
+        <p class="job-scout-intro">
+          Paste up to 5 public job-listing pages. We will compare visible roles and surface
+          promising early-career opportunities.
+        </p>
+
+        <form id="job-scout-form" class="job-scout-form" novalidate>
+          <fieldset>
+            <legend class="visually-hidden">Public job-listing source URLs</legend>
+            <div class="job-source-grid">
+              <label class="job-source-field" for="job-url-1">
+                <span class="job-source-heading">
+                  <span>Job Source 1 URL <span aria-hidden="true">*</span></span>
+                  <span class="source-status" id="job-status-1" data-state="waiting">Waiting</span>
+                </span>
+                <input id="job-url-1" name="job-url-1" type="url" inputmode="url" autocomplete="url" placeholder="https://publicjobs.example/search" aria-describedby="job-status-1" required>
+              </label>
+
+              <label class="job-source-field" for="job-url-2">
+                <span class="job-source-heading">
+                  <span>Job Source 2 URL</span>
+                  <span class="source-status" id="job-status-2" data-state="waiting">Waiting</span>
+                </span>
+                <input id="job-url-2" name="job-url-2" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-2">
+              </label>
+
+              <label class="job-source-field" for="job-url-3">
+                <span class="job-source-heading">
+                  <span>Job Source 3 URL</span>
+                  <span class="source-status" id="job-status-3" data-state="waiting">Waiting</span>
+                </span>
+                <input id="job-url-3" name="job-url-3" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-3">
+              </label>
+
+              <label class="job-source-field" for="job-url-4">
+                <span class="job-source-heading">
+                  <span>Job Source 4 URL</span>
+                  <span class="source-status" id="job-status-4" data-state="waiting">Waiting</span>
+                </span>
+                <input id="job-url-4" name="job-url-4" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-4">
+              </label>
+
+              <label class="job-source-field" for="job-url-5">
+                <span class="job-source-heading">
+                  <span>Job Source 5 URL</span>
+                  <span class="source-status" id="job-status-5" data-state="waiting">Waiting</span>
+                </span>
+                <input id="job-url-5" name="job-url-5" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-5">
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="job-scout-actions">
+            <button class="job-scout-button" id="scan-jobs" type="submit" aria-controls="job-scout-result">
+              Find Junior Opportunities
+            </button>
+            <button class="clear-button" id="clear-jobs" type="button">Clear Results</button>
+          </div>
+        </form>
+
+        <section
+          id="job-scout-result"
+          class="job-scout-result"
+          role="region"
+          aria-label="Ranked junior job opportunities"
+          aria-live="polite"
+          aria-busy="false"
+          tabindex="-1"
+          hidden
+        ></section>
+      </section>
     </main>
 
     <footer>
