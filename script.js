@@ -3,6 +3,10 @@ const filterInput = document.querySelector("#news-filter");
 const newsStatus = document.querySelector("#news-status");
 const articleList = document.querySelector("#article-list");
 const deepReadPanel = document.querySelector("#deep-read-panel");
+const explorerForm = document.querySelector("#web-explorer-form");
+const pageUrlInput = document.querySelector("#page-url");
+const scrapeButton = document.querySelector("#scrape-page");
+const explorerResult = document.querySelector("#explorer-result");
 
 let loadedArticles = [];
 let feedWarnings = [];
@@ -129,6 +133,14 @@ function appendOriginalLink(container, url) {
   container.append(link);
 }
 
+function appendPageLink(container, url) {
+  const link = createElement("a", "original-link", "Open Original Page ↗");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  container.append(link);
+}
+
 function showDeepReadResult(result, article) {
   deepReadPanel.replaceChildren(
     createElement("p", "deep-read-kicker", "Deep Read · Firecrawl retrieval"),
@@ -208,8 +220,88 @@ async function loadNews() {
   }
 }
 
+function showExplorerLoading(url) {
+  explorerResult.hidden = false;
+  explorerResult.className = "explorer-result";
+  explorerResult.replaceChildren(
+    createElement("p", "explorer-kicker", "Retrieving one public page"),
+    createElement("h3", "", "Web Explorer is reading the page…"),
+    createElement("p", "explorer-url", url),
+  );
+}
+
+function showExplorerResult(result) {
+  explorerResult.className = "explorer-result";
+  explorerResult.replaceChildren(
+    createElement("p", "explorer-kicker", "Web Explorer · Firecrawl retrieval"),
+    createElement("h3", "", result.title || "Untitled page"),
+    createElement("p", "explorer-domain", result.domain || "Source unavailable"),
+    createElement("a", "explorer-url", result.url),
+  );
+
+  const urlLink = explorerResult.querySelector(".explorer-url");
+  urlLink.href = result.url;
+  urlLink.target = "_blank";
+  urlLink.rel = "noopener noreferrer";
+
+  if (result.description) {
+    explorerResult.append(createElement("p", "explorer-description", result.description));
+  }
+
+  explorerResult.append(
+    createElement("p", "explorer-content", result.content || "No readable excerpt was returned."),
+  );
+  appendPageLink(explorerResult, result.url);
+}
+
+function showExplorerError(message) {
+  explorerResult.hidden = false;
+  explorerResult.className = "explorer-result error";
+  explorerResult.replaceChildren(
+    createElement("p", "explorer-kicker", "Web Explorer unavailable"),
+    createElement("h3", "", "This page could not be retrieved."),
+    createElement("p", "explorer-content", `${message} Check the URL and try again.`),
+  );
+}
+
+async function explorePage(event) {
+  event.preventDefault();
+  const url = pageUrlInput.value.trim();
+
+  if (!url) {
+    showExplorerError("Enter a public webpage URL first.");
+    pageUrlInput.focus();
+    return;
+  }
+
+  scrapeButton.disabled = true;
+  scrapeButton.textContent = "Scraping page…";
+  showExplorerLoading(url);
+
+  try {
+    const response = await fetch("/api/scrape", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const payload = await readJson(response);
+
+    if (!response.ok) {
+      throw new Error(payload.error || "The webpage could not be retrieved.");
+    }
+
+    showExplorerResult(payload);
+  } catch (error) {
+    showExplorerError(error.message || "The webpage could not be retrieved.");
+  } finally {
+    scrapeButton.disabled = false;
+    scrapeButton.textContent = "Scrape Page";
+  }
+}
+
 loadButton.addEventListener("click", loadNews);
 filterInput.addEventListener("input", applyFilter);
+explorerForm.addEventListener("submit", explorePage);
 
 articleList.addEventListener("click", (event) => {
   const button = event.target.closest(".deep-read-button");
