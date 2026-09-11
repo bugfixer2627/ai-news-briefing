@@ -10,6 +10,7 @@ const explorerResult = document.querySelector("#explorer-result");
 
 let loadedArticles = [];
 let feedWarnings = [];
+let deepReadInFlight = false;
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -73,6 +74,8 @@ function buildArticleCard(article) {
   const deepReadButton = createElement("button", "deep-read-button", "Deep Read");
   deepReadButton.type = "button";
   deepReadButton.dataset.articleId = article.id;
+  deepReadButton.disabled = deepReadInFlight;
+  deepReadButton.setAttribute("aria-label", `Deep Read: ${article.title}`);
 
   const originalLink = createElement("a", "original-link", "Read Original Article ↗");
   originalLink.href = article.url;
@@ -117,6 +120,7 @@ function setDeepReadButtonsDisabled(disabled) {
 
 function showDeepReadLoading(article) {
   deepReadPanel.hidden = false;
+  deepReadPanel.setAttribute("aria-busy", "true");
   deepReadPanel.replaceChildren(
     createElement("p", "deep-read-kicker", "Retrieving selected article"),
     createElement("h3", "", article.title),
@@ -142,6 +146,7 @@ function appendPageLink(container, url) {
 }
 
 function showDeepReadResult(result, article) {
+  deepReadPanel.setAttribute("aria-busy", "false");
   deepReadPanel.replaceChildren(
     createElement("p", "deep-read-kicker", "Deep Read · Firecrawl retrieval"),
     createElement("h3", "", result.title || article.title),
@@ -149,9 +154,11 @@ function showDeepReadResult(result, article) {
     createElement("p", "deep-read-content", result.content || "No readable excerpt was returned."),
   );
   appendOriginalLink(deepReadPanel, result.url || article.url);
+  deepReadPanel.focus({ preventScroll: true });
 }
 
 function showDeepReadError(message, article) {
+  deepReadPanel.setAttribute("aria-busy", "false");
   deepReadPanel.replaceChildren(
     createElement("p", "deep-read-kicker", "Deep Read unavailable"),
     createElement("h3", "", article.title),
@@ -163,9 +170,13 @@ function showDeepReadError(message, article) {
   retryButton.addEventListener("click", () => loadDeepRead(article));
   deepReadPanel.append(retryButton);
   appendOriginalLink(deepReadPanel, article.url);
+  deepReadPanel.focus({ preventScroll: true });
 }
 
 async function loadDeepRead(article) {
+  if (deepReadInFlight) return;
+  deepReadInFlight = true;
+  loadButton.disabled = true;
   setDeepReadButtonsDisabled(true);
   showDeepReadLoading(article);
 
@@ -185,14 +196,27 @@ async function loadDeepRead(article) {
   } catch (error) {
     showDeepReadError(error.message || "The selected page could not be retrieved.", article);
   } finally {
+    deepReadInFlight = false;
+    loadButton.disabled = false;
     setDeepReadButtonsDisabled(false);
   }
 }
 
+function resetDeepRead() {
+  deepReadPanel.hidden = true;
+  deepReadPanel.setAttribute("aria-busy", "false");
+  deepReadPanel.replaceChildren();
+}
+
 async function loadNews() {
   loadButton.disabled = true;
+  loadButton.setAttribute("aria-busy", "true");
   loadButton.textContent = "Loading feeds…";
   filterInput.disabled = true;
+  filterInput.value = "";
+  articleList.setAttribute("aria-busy", "true");
+  articleList.replaceChildren(createElement("p", "empty-state", "Loading the latest stories…"));
+  resetDeepRead();
   setStatus("Requesting WIRED, TechCrunch, and VentureBeat…");
 
   try {
@@ -212,16 +236,21 @@ async function loadNews() {
   } catch (error) {
     loadedArticles = [];
     feedWarnings = [];
-    articleList.replaceChildren();
+    articleList.replaceChildren(
+      createElement("p", "empty-state", "News is unavailable right now. Try reloading."),
+    );
     setStatus(`${error.message || "The news feeds could not be loaded."} Please try again.`, "error");
   } finally {
+    articleList.setAttribute("aria-busy", "false");
     loadButton.disabled = false;
+    loadButton.setAttribute("aria-busy", "false");
     loadButton.textContent = "Reload Latest News";
   }
 }
 
 function showExplorerLoading(url) {
   explorerResult.hidden = false;
+  explorerResult.setAttribute("aria-busy", "true");
   explorerResult.className = "explorer-result";
   explorerResult.replaceChildren(
     createElement("p", "explorer-kicker", "Retrieving one public page"),
@@ -231,6 +260,7 @@ function showExplorerLoading(url) {
 }
 
 function showExplorerResult(result) {
+  explorerResult.setAttribute("aria-busy", "false");
   explorerResult.className = "explorer-result";
   explorerResult.replaceChildren(
     createElement("p", "explorer-kicker", "Web Explorer · Firecrawl retrieval"),
@@ -252,16 +282,19 @@ function showExplorerResult(result) {
     createElement("p", "explorer-content", result.content || "No readable excerpt was returned."),
   );
   appendPageLink(explorerResult, result.url);
+  explorerResult.focus({ preventScroll: true });
 }
 
 function showExplorerError(message) {
   explorerResult.hidden = false;
+  explorerResult.setAttribute("aria-busy", "false");
   explorerResult.className = "explorer-result error";
   explorerResult.replaceChildren(
     createElement("p", "explorer-kicker", "Web Explorer unavailable"),
     createElement("h3", "", "This page could not be retrieved."),
     createElement("p", "explorer-content", `${message} Check the URL and try again.`),
   );
+  explorerResult.focus({ preventScroll: true });
 }
 
 async function explorePage(event) {
@@ -269,12 +302,15 @@ async function explorePage(event) {
   const url = pageUrlInput.value.trim();
 
   if (!url) {
+    pageUrlInput.setAttribute("aria-invalid", "true");
     showExplorerError("Enter a public webpage URL first.");
     pageUrlInput.focus();
     return;
   }
 
+  pageUrlInput.removeAttribute("aria-invalid");
   scrapeButton.disabled = true;
+  scrapeButton.setAttribute("aria-busy", "true");
   scrapeButton.textContent = "Scraping page…";
   showExplorerLoading(url);
 
@@ -287,14 +323,19 @@ async function explorePage(event) {
     const payload = await readJson(response);
 
     if (!response.ok) {
-      throw new Error(payload.error || "The webpage could not be retrieved.");
+      const requestError = new Error(payload.error || "The webpage could not be retrieved.");
+      requestError.isInputError = response.status === 400;
+      throw requestError;
     }
 
     showExplorerResult(payload);
   } catch (error) {
+    if (error.isInputError) pageUrlInput.setAttribute("aria-invalid", "true");
+    else pageUrlInput.removeAttribute("aria-invalid");
     showExplorerError(error.message || "The webpage could not be retrieved.");
   } finally {
     scrapeButton.disabled = false;
+    scrapeButton.setAttribute("aria-busy", "false");
     scrapeButton.textContent = "Scrape Page";
   }
 }
@@ -302,6 +343,7 @@ async function explorePage(event) {
 loadButton.addEventListener("click", loadNews);
 filterInput.addEventListener("input", applyFilter);
 explorerForm.addEventListener("submit", explorePage);
+pageUrlInput.addEventListener("input", () => pageUrlInput.removeAttribute("aria-invalid"));
 
 articleList.addEventListener("click", (event) => {
   const button = event.target.closest(".deep-read-button");

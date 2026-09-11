@@ -12,6 +12,7 @@
     <script src="script.js" defer></script>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="site-header">
       <a class="brand" href="/" aria-label="AI News Briefing home">
         <span class="brand-mark" aria-hidden="true">AI</span>
@@ -20,7 +21,7 @@
       <p>Three signals. One clear radar.</p>
     </header>
 
-    <main>
+    <main id="main-content">
       <section class="hero" aria-labelledby="page-title">
         <p class="eyebrow">Live intelligence feed</p>
         <h1 id="page-title">See what’s moving<br>in artificial intelligence.</h1>
@@ -40,7 +41,12 @@
         </div>
 
         <div class="controls">
-          <button class="primary-button" id="load-news" type="button">Load Latest News</button>
+          <button
+            class="primary-button"
+            id="load-news"
+            type="button"
+            aria-controls="article-list"
+          >Load Latest News</button>
           <label class="filter-field" for="news-filter">
             <span>Filter loaded stories</span>
             <input
@@ -48,18 +54,34 @@
               type="search"
               placeholder="Try “agents” or “OpenAI”"
               autocomplete="off"
+              aria-controls="article-list"
               disabled
             >
           </label>
         </div>
 
-        <div id="news-status" class="status-message" role="status" aria-live="polite">
+        <div
+          id="news-status"
+          class="status-message"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           Press “Load Latest News” to fetch the three feeds.
         </div>
 
-        <section id="deep-read-panel" class="deep-read-panel" aria-live="polite" hidden></section>
+        <section
+          id="deep-read-panel"
+          class="deep-read-panel"
+          role="region"
+          aria-label="Deep Read result"
+          aria-live="polite"
+          aria-busy="false"
+          tabindex="-1"
+          hidden
+        ></section>
 
-        <div id="article-list" class="article-list" aria-live="polite"></div>
+        <div id="article-list" class="article-list" aria-live="polite" aria-busy="false"></div>
       </section>
 
       <section class="web-explorer" aria-labelledby="explorer-title">
@@ -86,14 +108,31 @@
               inputmode="url"
               placeholder="https://example.com/article"
               autocomplete="url"
+              aria-describedby="explorer-note"
               required
             >
           </label>
-          <button class="scrape-button" id="scrape-page" type="submit">Scrape Page</button>
+          <button
+            class="scrape-button"
+            id="scrape-page"
+            type="submit"
+            aria-controls="explorer-result"
+          >Scrape Page</button>
         </form>
 
-        <p class="explorer-note">One click retrieves one page. No links or subpages are followed.</p>
-        <section id="explorer-result" class="explorer-result" aria-live="polite" hidden></section>
+        <p class="explorer-note" id="explorer-note">
+          One click retrieves one page. No links or subpages are followed.
+        </p>
+        <section
+          id="explorer-result"
+          class="explorer-result"
+          role="region"
+          aria-label="Web Explorer result"
+          aria-live="polite"
+          aria-busy="false"
+          tabindex="-1"
+          hidden
+        ></section>
       </section>
     </main>
 
