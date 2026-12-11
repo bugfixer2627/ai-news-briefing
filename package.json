@@ -4,13 +4,18 @@
   "private": true,
   "description": "A fixture-first AI news briefing built with RSS and Atom.",
   "scripts": {
-    "check": "node --check script.js && node --check api/news.js && node --check lib/news/config.js && node --check lib/news/demo.js && node --check lib/news/transport.js && node --check lib/news/xml.js && node --check lib/news/articles.js",
-    "test": "node --test"
+    "start": "node server/local.js",
+    "check": "node --check script.js && node --check server/local.js && node --check api/news.js && node --check lib/news/config.js && node --check lib/news/demo.js && node --check lib/news/transport.js && node --check lib/news/xml.js && node --check lib/news/articles.js && node --check qa/browser.cjs",
+    "test": "node --test",
+    "test:browser": "node --test qa/browser.cjs"
   },
   "dependencies": {
     "fast-xml-parser": "5.12.1"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
   }
 }
