@@ -1,0 +1,19 @@
+<rss version="2.0">
+  <channel>
+    <title>Paper Kite Lab Notes (fictional)</title>
+    <link>https://paper-kite.example/</link>
+    <description>Synthetic notes about building and testing AI tools.</description>
+    <item>
+      <title>Benchmark separates tool selection from tool execution</title>
+      <link>https://paper-kite.example/notes/tool-selection</link>
+      <guid>paper-kite-001</guid>
+      <pubDate>Mon, 07 Dec 2026 12:00:00 GMT</pubDate>
+      <description>A fictional benchmark looks at where agent tasks fail.</description>
+    </item>
+    <item>
+      <title>Field guide to reviewing model change logs</title>
+      <link>https://paper-kite.example/notes/change-logs</link>
+      <guid>paper-kite-002</guid>
+    </item>
+  </channel>
+</rss>

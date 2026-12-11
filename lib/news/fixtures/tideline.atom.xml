@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Tideline AI Journal (fictional)</title>
+  <id>https://tideline.example/feed</id>
+  <updated>2026-12-09T08:00:00Z</updated>
+  <entry>
+    <id>tag:tideline.example,2026:review-tools</id>
+    <title>Classroom trial tests how reviewers catch model errors</title>
+    <link rel="self" href="https://tideline.example/feed?item=review-tools"/>
+    <link rel="alternate" href="https://tideline.example/stories/review-tools"/>
+    <published>2026-12-09T09:00:00+01:00</published>
+    <summary>A fictional classroom compares checklist-assisted and unaided review.</summary>
+  </entry>
+  <entry>
+    <id>tag:tideline.example,2026:dataset-notes</id>
+    <title>Study proposes shorter data provenance notes</title>
+    <link href="https://tideline.example/stories/dataset-notes"/>
+    <updated>2026-12-06T15:30:00Z</updated>
+    <summary>Sample notes show how to describe data sourcing and omissions.</summary>
+  </entry>
+</feed>

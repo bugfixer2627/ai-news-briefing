@@ -1,168 +1,137 @@
-const crypto = require("node:crypto");
-const { XMLParser, XMLValidator } = require("fast-xml-parser");
+const { limits: defaults, liveSources } = require("../lib/news/config");
+const { demoSources, fetchDemo } = require("../lib/news/demo");
+const { feedEntries, FeedXmlError } = require("../lib/news/xml");
+const { mergeArticles, selectSourceArticles } = require("../lib/news/articles");
+const { fetchLive, readFeed, SourceFailure, timeoutFailure, withDeadline } = require("../lib/news/transport");
 
-const SOURCES = [
-  { name: "WIRED", url: "https://www.wired.com/feed/tag/ai/latest/rss" },
-  { name: "TechCrunch", url: "https://techcrunch.com/category/artificial-intelligence/feed/" },
-  { name: "VentureBeat", url: "https://venturebeat.com/category/ai/feed/" },
-];
-
-const ITEMS_PER_SOURCE = 6;
-const MAX_ARTICLES = 18;
-
-const parser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "@_",
-  cdataPropName: "#cdata",
-  textNodeName: "#text",
-  removeNSPrefix: true,
-  trimValues: true,
+const emptyResult = Object.freeze({
+  articles: [],
+  entryCount: 0,
+  validCount: 0,
+  uniqueCount: 0,
 });
 
-function asArray(value) {
-  if (value === undefined || value === null) return [];
-  return Array.isArray(value) ? value : [value];
-}
+async function collectSource(source, options, deadline) {
+  const { mode, transport, limits, now } = options;
+  const diagnostic = { id: source.id, name: source.name, startedAt: null };
+  let result = emptyResult;
 
-function textValue(value) {
-  if (value === undefined || value === null) return "";
-  if (typeof value === "string" || typeof value === "number") return String(value);
-  if (typeof value === "object") {
-    return textValue(value["#text"] ?? value["#cdata"] ?? value["@_href"] ?? "");
+  if (mode === "live" &&
+      (source.approved !== true || !source.fields.includes("title") || !source.fields.includes("url"))) {
+    diagnostic.status = "disabled";
+    diagnostic.message = "This source is pending live collection approval.";
+  } else {
+    diagnostic.startedAt = now().toISOString();
+    try {
+      const timeLeft = deadline - performance.now();
+      if (timeLeft <= 0) throw timeoutFailure();
+      result = await withDeadline(async (signal) => {
+        const xml = await readFeed(source, transport, signal, limits.responseBytes);
+        signal.throwIfAborted();
+        const entries = feedEntries(xml, limits);
+        return { ...selectSourceArticles(source, entries, limits), entryCount: entries.length };
+      }, Math.min(timeLeft, limits.sourceTimeoutMs));
+
+      if (result.articles.length > 0) {
+        diagnostic.status = "ok";
+        diagnostic.message = "The feed was collected.";
+      } else if (result.entryCount === 0) {
+        diagnostic.status = "empty";
+        diagnostic.message = "The feed is reachable and contains no entries.";
+      } else {
+        diagnostic.status = "invalid_entries";
+        diagnostic.message = "The feed contained entries but none had usable article links.";
+      }
+    } catch (error) {
+      if (error instanceof SourceFailure || error instanceof FeedXmlError) {
+        diagnostic.status = error.status;
+        diagnostic.message = error.message;
+        Object.assign(diagnostic, error.details);
+      } else {
+        diagnostic.status = "network_error";
+        diagnostic.message = "The feed could not be reached or its connection ended early.";
+      }
+    }
   }
-  return "";
-}
-
-function decodeEntities(value) {
-  const entities = { amp: "&", apos: "'", gt: ">", lt: "<", nbsp: " ", quot: '"' };
-  return value.replace(/&(#x[\da-f]+|#\d+|amp|apos|gt|lt|nbsp|quot);/gi, (match, entity) => {
-    if (entity[0] !== "#") return entities[entity.toLowerCase()] ?? match;
-    const radix = entity[1].toLowerCase() === "x" ? 16 : 10;
-    const digits = radix === 16 ? entity.slice(2) : entity.slice(1);
-    const codePoint = Number.parseInt(digits, radix);
-    return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10ffff
-      ? String.fromCodePoint(codePoint)
-      : match;
-  });
-}
-
-function cleanText(value, maxLength = 700) {
-  const withoutMarkup = textValue(value)
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ");
-  const compact = decodeEntities(withoutMarkup)
-    .replace(/\s+/g, " ")
-    .replace(/\s+([.,!?;:])/g, "$1")
-    .trim();
-  return compact.length > maxLength ? `${compact.slice(0, maxLength).trimEnd()}…` : compact;
-}
-
-function normalizeDate(value) {
-  const raw = textValue(value);
-  if (!raw) return "";
-  const timestamp = Date.parse(raw);
-  return Number.isNaN(timestamp) ? "" : new Date(timestamp).toISOString();
-}
-
-function readLink(item) {
-  const candidates = asArray(item.link);
-  const preferred = candidates.find((link) => {
-    if (typeof link === "string") return true;
-    return !link?.["@_rel"] || link["@_rel"] === "alternate";
-  });
-  return textValue(preferred);
-}
-
-function stableId(source, item, url, title) {
-  const seed = textValue(item.guid ?? item.id) || url || title;
-  return crypto.createHash("sha256").update(`${source}:${seed}`).digest("hex").slice(0, 20);
-}
-
-function normalizeItem(source, item) {
-  const title = cleanText(item.title, 300) || "Untitled story";
-  const url = readLink(item);
-  if (!url || !/^https?:\/\//i.test(url)) return null;
 
   return {
-    id: stableId(source, item, url, title),
-    source,
-    title,
-    url,
-    publishedAt: normalizeDate(item.pubDate ?? item.published ?? item.updated ?? item.date),
-    summary: cleanText(item.description ?? item.summary ?? item.encoded),
+    articles: result.articles,
+    diagnostic: {
+      ...diagnostic,
+      finishedAt: now().toISOString(),
+      entryCount: result.entryCount,
+      validCount: result.validCount,
+      uniqueCount: result.uniqueCount,
+      returnedCount: result.articles.length,
+    },
   };
 }
 
-function extractItems(document) {
-  if (document?.rss?.channel) return asArray(document.rss.channel.item);
-  if (document?.feed) return asArray(document.feed.entry);
-  throw new Error("The response did not contain an RSS or Atom feed.");
+function createNewsHandler({
+  mode = () => process.env.NEWS_MODE === "live" ? "live" : "demo",
+  sources,
+  transport,
+  limits = {},
+  now = () => new Date(),
+} = {}) {
+  const processingLimits = { ...defaults, ...limits };
+
+  return async function handler(request, response) {
+    if (request.method !== "GET") {
+      response.setHeader("Allow", "GET");
+      response.setHeader("Cache-Control", "no-store");
+      return response.status(405).json({ error: "Use GET to load the news feeds." });
+    }
+
+    const demo = mode() !== "live";
+    const activeSources = sources ?? (demo ? demoSources : liveSources);
+    const deadline = performance.now() + processingLimits.collectionTimeoutMs;
+    const results = await Promise.all(activeSources.map((source) => collectSource(source, {
+      mode: demo ? "demo" : "live",
+      transport: transport ?? (demo ? fetchDemo : fetchLive),
+      limits: processingLimits,
+      now,
+    }, deadline)));
+
+    const articles = mergeArticles(results.map((result) => result.articles), processingLimits.totalArticles);
+    const sourceResults = results.map((result) => result.diagnostic);
+    const unavailable = sourceResults.filter(({ status }) => status !== "ok" && status !== "empty");
+    const succeeded = sourceResults.length - unavailable.length;
+    const allDisabled = sourceResults.every(({ status }) => status === "disabled");
+    const payload = {
+      mode: demo ? "demo" : "live",
+      generatedAt: now().toISOString(),
+      articles,
+      warnings: unavailable.map(({ name, message }) => name + " — " + message),
+      sources: {
+        requested: sourceResults.length,
+        succeeded,
+        failed: unavailable.filter(({ status }) => status !== "disabled").length,
+        disabled: unavailable.filter(({ status }) => status === "disabled").length,
+      },
+      sourceResults,
+    };
+
+    response.setHeader("Cache-Control", !demo && succeeded > 0 && unavailable.length === 0
+      ? "public, max-age=0, s-maxage=300"
+      : "no-store");
+
+    if (!succeeded) {
+      if (allDisabled) {
+        return response.status(503).json({
+          ...payload,
+          error: "Live collection is awaiting source approval. Use the demo briefing.",
+        });
+      }
+      return response.status(502).json({
+        ...payload,
+        error: "None of the news feeds could be collected. Try reloading the briefing.",
+      });
+    }
+
+    return response.status(200).json(payload);
+  };
 }
 
-async function fetchSource(source) {
-  const response = await fetch(source.url, {
-    headers: {
-      Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9",
-      "User-Agent": "AI-News-Assistant/1.0 RSS reader",
-    },
-    signal: AbortSignal.timeout(12000),
-  });
-
-  if (!response.ok) throw new Error(`Feed returned HTTP ${response.status}.`);
-
-  const xml = await response.text();
-  const validation = XMLValidator.validate(xml);
-  if (validation !== true) throw new Error("Feed returned invalid XML.");
-
-  const articles = extractItems(parser.parse(xml))
-    .map((item) => normalizeItem(source.name, item))
-    .filter(Boolean)
-    .slice(0, ITEMS_PER_SOURCE);
-
-  if (!articles.length) throw new Error("Feed contained no usable stories.");
-  return articles;
-}
-
-module.exports = async function handler(request, response) {
-  if (request.method !== "GET") {
-    response.setHeader("Allow", "GET");
-    return response.status(405).json({ error: "Use GET to load the news feeds." });
-  }
-
-  const results = await Promise.allSettled(SOURCES.map(fetchSource));
-  const articles = [];
-  const warnings = [];
-
-  results.forEach((result, index) => {
-    if (result.status === "fulfilled") articles.push(...result.value);
-    else warnings.push(`${SOURCES[index].name} is temporarily unavailable.`);
-  });
-
-  articles.sort((first, second) => {
-    const firstDate = Date.parse(first.publishedAt) || 0;
-    const secondDate = Date.parse(second.publishedAt) || 0;
-    return secondDate - firstDate;
-  });
-
-  if (!articles.length) {
-    return response.status(502).json({
-      error: "None of the news feeds are available right now.",
-      articles: [],
-      warnings,
-    });
-  }
-
-  response.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=600");
-  return response.status(200).json({
-    articles: articles.slice(0, MAX_ARTICLES),
-    warnings,
-    sources: {
-      requested: SOURCES.length,
-      succeeded: SOURCES.length - warnings.length,
-      failed: warnings.length,
-    },
-  });
-};
-
-module.exports._test = { cleanText, normalizeItem };
+module.exports = createNewsHandler();
+module.exports.createNewsHandler = createNewsHandler;

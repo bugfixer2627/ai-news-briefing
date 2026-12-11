@@ -2,14 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta
-      name="description"
-      content="A focused briefing of current artificial-intelligence news from three trusted sources."
-    >
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080b12">
+    <meta name="description" content="An AI news briefing from RSS and Atom feeds, with a fictional keyless demo.">
     <title>AI News Briefing</title>
-    <link rel="stylesheet" href="style.css">
-    <script src="script.js" defer></script>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/script.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -18,216 +16,51 @@
         <span class="brand-mark" aria-hidden="true">AI</span>
         <span>News Briefing</span>
       </a>
-      <p>Three signals. One clear radar.</p>
+      <p id="briefing-mode" class="mode">Demo mode</p>
     </header>
 
-    <main id="main-content">
+    <main id="main-content" tabindex="-1">
       <section class="hero" aria-labelledby="page-title">
-        <p class="eyebrow">Live intelligence feed</p>
-        <h1 id="page-title">See what’s moving<br>in artificial intelligence.</h1>
-        <p class="hero-copy">
-          Discover current reporting through RSS, filter it instantly, then retrieve a cleaner
-          version of the one story you want to examine.
-        </p>
+        <h1 id="page-title">An AI news briefing.</h1>
+        <p class="hero-copy">Browse headlines and summaries from RSS and Atom feeds, with collection status for each source.</p>
+        <p id="mode-note" class="mode-note">Demo stories and their dates are fictional.</p>
       </section>
 
       <section class="news-radar" aria-labelledby="radar-title">
         <div class="section-heading">
-          <div>
-            <p class="section-number">01 / News Radar</p>
-            <h2 id="radar-title">Latest signals</h2>
-          </div>
-          <p>WIRED · TechCrunch · VentureBeat</p>
+          <h2 id="radar-title">Briefing</h2>
+          <button class="primary-button" id="load-news" type="button">Load briefing</button>
         </div>
+        <p id="news-status" class="status-message" role="status" aria-atomic="true">Load the briefing to see stories and source availability.</p>
 
-        <div class="controls">
-          <button
-            class="primary-button"
-            id="load-news"
-            type="button"
-            aria-controls="article-list"
-          >Load Latest News</button>
-          <label class="filter-field" for="news-filter">
-            <span>Filter loaded stories</span>
-            <input
-              id="news-filter"
-              type="search"
-              placeholder="Try “agents” or “OpenAI”"
-              autocomplete="off"
-              aria-controls="article-list"
-              disabled
-            >
-          </label>
-        </div>
+        <dl id="briefing-stats" class="stats" hidden>
+          <div><dt id="story-count-label">Unique stories</dt><dd id="story-count"></dd></div>
+          <div><dt>Sources available</dt><dd id="source-count"></dd></div>
+          <div><dt id="time-label">Retrieved (UTC)</dt><dd id="briefing-time"></dd></div>
+        </dl>
 
-        <div
-          id="news-status"
-          class="status-message"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          Press “Load Latest News” to fetch the three feeds.
-        </div>
+        <section id="source-panel" class="source-panel" aria-labelledby="sources-title" hidden>
+          <h3 id="sources-title">Source status · latest attempt</h3>
+          <ul id="source-list" class="source-list"></ul>
+        </section>
 
-        <section
-          id="deep-read-panel"
-          class="deep-read-panel"
-          role="region"
-          aria-label="Deep Read result"
-          aria-live="polite"
-          aria-busy="false"
-          tabindex="-1"
-          hidden
-        ></section>
-
-        <div id="article-list" class="article-list" aria-live="polite" aria-busy="false"></div>
-      </section>
-
-      <section class="web-explorer" aria-labelledby="explorer-title">
-        <div class="section-heading">
-          <div>
-            <p class="section-number">02 / Web Explorer</p>
-            <h2 id="explorer-title">Explore Any Website</h2>
-          </div>
-          <p>Firecrawl · Controlled exploration depth</p>
-        </div>
-
-        <p class="explorer-intro">
-          Enter a public webpage and choose how many rounds of internal links Firecrawl may
-          follow. Every exploration stays within a 25-page classroom limit.
-        </p>
-
-        <form id="web-explorer-form" class="explorer-form" novalidate>
-          <label class="url-field" for="page-url">
-            <span>Public webpage URL</span>
-            <input
-              id="page-url"
-              name="url"
-              type="url"
-              inputmode="url"
-              placeholder="https://example.com/article"
-              autocomplete="url"
-              aria-describedby="explorer-note"
-              required
-            >
-          </label>
-          <label class="depth-field" for="explore-depth">
-            <span>Explore Depth</span>
-            <select id="explore-depth" name="depth" aria-describedby="explorer-note">
-              <option value="0">0 — This page only</option>
-              <option value="1">1 — This page + links on it</option>
-              <option value="2">2 — Two link levels</option>
-              <option value="3">3 — Three link levels</option>
-            </select>
-          </label>
-          <button
-            class="scrape-button"
-            id="explore-site"
-            type="submit"
-            aria-controls="explorer-result"
-          >Explore Site</button>
-        </form>
-
-        <p class="explorer-note" id="explorer-note">
-          Depth 0 reads only this page. Depth is how many rounds of internal links the crawler
-          may follow; external sites and subdomains stay excluded.
-        </p>
-        <section
-          id="explorer-result"
-          class="explorer-result"
-          role="region"
-          aria-label="Web Explorer result"
-          aria-live="polite"
-          aria-busy="false"
-          tabindex="-1"
-          hidden
-        ></section>
-      </section>
-
-      <section class="job-scout" aria-labelledby="job-scout-title">
-        <div class="section-heading">
-          <div>
-            <p class="section-number">03 / Opportunity Scanner</p>
-            <h2 id="job-scout-title">Junior Job Scout</h2>
-          </div>
-          <p>Firecrawl · Compare up to five public sources</p>
-        </div>
-
-        <p class="job-scout-intro">
-          Paste up to 5 public job-listing pages. We will compare visible roles and surface
-          promising early-career opportunities.
-        </p>
-
-        <form id="job-scout-form" class="job-scout-form" novalidate>
-          <fieldset>
-            <legend class="visually-hidden">Public job-listing source URLs</legend>
-            <div class="job-source-grid">
-              <label class="job-source-field" for="job-url-1">
-                <span class="job-source-heading">
-                  <span>Job Source 1 URL <span aria-hidden="true">*</span></span>
-                  <span class="source-status" id="job-status-1" data-state="waiting">Waiting</span>
-                </span>
-                <input id="job-url-1" name="job-url-1" type="url" inputmode="url" autocomplete="url" placeholder="https://publicjobs.example/search" aria-describedby="job-status-1" required>
-              </label>
-
-              <label class="job-source-field" for="job-url-2">
-                <span class="job-source-heading">
-                  <span>Job Source 2 URL</span>
-                  <span class="source-status" id="job-status-2" data-state="waiting">Waiting</span>
-                </span>
-                <input id="job-url-2" name="job-url-2" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-2">
-              </label>
-
-              <label class="job-source-field" for="job-url-3">
-                <span class="job-source-heading">
-                  <span>Job Source 3 URL</span>
-                  <span class="source-status" id="job-status-3" data-state="waiting">Waiting</span>
-                </span>
-                <input id="job-url-3" name="job-url-3" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-3">
-              </label>
-
-              <label class="job-source-field" for="job-url-4">
-                <span class="job-source-heading">
-                  <span>Job Source 4 URL</span>
-                  <span class="source-status" id="job-status-4" data-state="waiting">Waiting</span>
-                </span>
-                <input id="job-url-4" name="job-url-4" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-4">
-              </label>
-
-              <label class="job-source-field" for="job-url-5">
-                <span class="job-source-heading">
-                  <span>Job Source 5 URL</span>
-                  <span class="source-status" id="job-status-5" data-state="waiting">Waiting</span>
-                </span>
-                <input id="job-url-5" name="job-url-5" type="url" inputmode="url" autocomplete="url" placeholder="https://…" aria-describedby="job-status-5">
-              </label>
+        <section id="story-panel" aria-labelledby="stories-title" hidden>
+          <h3 id="stories-title">Stories</h3>
+          <div id="story-controls" class="controls">
+            <div class="filter-field">
+              <label for="news-filter">Search headlines and summaries</label>
+              <input id="news-filter" name="q" type="search" placeholder="Try “benchmark”…" autocomplete="off">
             </div>
-          </fieldset>
-
-          <div class="job-scout-actions">
-            <button class="job-scout-button" id="scan-jobs" type="submit" aria-controls="job-scout-result">
-              Find Junior Opportunities
-            </button>
-            <button class="clear-button" id="clear-jobs" type="button">Clear Results</button>
+            <div class="filter-field">
+              <label for="source-filter">Source</label>
+              <select id="source-filter" name="source"><option value="">All sources</option></select>
+            </div>
+            <button class="secondary-button" id="reset-filters" type="button">Reset filters</button>
           </div>
-        </form>
-
-        <section
-          id="job-scout-result"
-          class="job-scout-result"
-          role="region"
-          aria-label="Ranked junior job opportunities"
-          aria-live="polite"
-          aria-busy="false"
-          tabindex="-1"
-          hidden
-        ></section>
+          <p id="match-count" class="match-count" role="status" aria-atomic="true"></p>
+          <div id="article-list" class="article-list"></div>
+        </section>
       </section>
     </main>
-
-    <footer>
-      <p><span aria-hidden="true"></span> RSS discovers. Firecrawl retrieves.</p>
-    </footer>
   </body>
 </html>
