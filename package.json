@@ -14,7 +14,7 @@
     "fast-xml-parser": "5.12.1"
   },
   "engines": {
-    "node": ">=20"
+    "node": "24.x"
   },
   "devDependencies": {
     "playwright": "1.65.2"
