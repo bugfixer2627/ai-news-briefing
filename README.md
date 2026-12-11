@@ -1,10 +1,23 @@
 # AI News Briefing
 
+[![Briefing checks](https://github.com/bugfixer2627/ai-news-briefing/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/bugfixer2627/ai-news-briefing/actions/workflows/checks.yml)
+
 AI News Briefing is a small RSS and Atom aggregator for AI-related reporting. It collects feeds concurrently, turns their entries into consistent article records and gives readers a single briefing with source status. Headlines and summaries come from feed data. The application uses no generative AI service.
 
 ## Demo
 
-The default demo reads original synthetic RSS and Atom files from three fictional sources. Load the briefing to see six unique sample stories, three available sources and the request's UTC retrieval time. Search headlines and summaries, filter by source or reset both filters. Sample dates are fictional and `.example` references appear as text.
+[**Open the Live Demo**](https://ai-news-briefing-eight.vercel.app/) and select **Load briefing**.
+
+The demo reads original synthetic RSS and Atom files and shows six unique sample stories, three fictional sources and the UTC retrieval time. Search headlines and summaries, filter by source or reset both filters. Sample dates are fictional and `.example` references appear as text.
+
+![Desktop briefing showing six fictional stories, source availability, and search and source filters](docs/screenshots/briefing-desktop.png)
+
+<details>
+<summary>Mobile screenshot</summary>
+
+![Mobile briefing showing source status, stacked filters, and the six sample stories](docs/screenshots/briefing-mobile.png)
+
+</details>
 
 ## What it does
 
@@ -67,7 +80,7 @@ npm run build
 - **Four Playwright workflows passed** in Chromium-based Microsoft Edge. They cover the keyless briefing, filtering and reset, one failed source, total failure and retry, mobile layout and keyboard navigation. Controlled failures use an injected transport and the actual news handler. The browser and handler tests detected zero external collection requests.
 - The full and production npm audits returned zero vulnerabilities at verification. The repository includes a CI workflow for these checks and secret scanning.
 
-The static build places only the UI assets in `dist/`. The Vercel configuration bundles synthetic XML with the news function. A deployed URL is pending.
+The static build places only the UI assets in `dist/`. The Vercel configuration bundles synthetic XML with the news function.
 
 ## Project origin
 
