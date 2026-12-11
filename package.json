@@ -2,15 +2,21 @@
   "name": "ai-news-assistant",
   "version": "1.0.0",
   "private": true,
-  "description": "A classroom AI news briefing built with RSS and Firecrawl.",
+  "description": "A fixture-first AI news briefing built with RSS and Atom.",
   "scripts": {
-    "check": "node --check script.js && node --check api/news.js && node --check api/scrape.js && node --check api/crawl.js && node --check api/crawl/status.js && node --check api/jobs/scan.js && node --check api/_shared/url.js",
-    "test": "node --test"
+    "start": "node server/local.js",
+    "build": "node scripts/build-static.js",
+    "check": "node --check script.js && node --check server/local.js && node --check api/news.js && node --check lib/news/config.js && node --check lib/news/demo.js && node --check lib/news/transport.js && node --check lib/news/xml.js && node --check lib/news/articles.js && node --check qa/browser.cjs && node --check scripts/build-static.js",
+    "test": "node --test",
+    "test:browser": "node --test qa/browser.cjs"
   },
   "dependencies": {
-    "fast-xml-parser": "5.11.1"
+    "fast-xml-parser": "5.12.1"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
   }
 }

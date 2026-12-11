@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Aurora Research Desk (fictional)</title>
+    <link>https://aurora.example/</link>
+    <description>Synthetic AI research coverage for this briefing.</description>
+    <item>
+      <title>Lab compares how small models handle ambiguous instructions</title>
+      <link>https://aurora.example/notes/ambiguous-instructions</link>
+      <guid>aurora-001</guid>
+      <pubDate>Thu, 03 Dec 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>A fictional experiment compares clarification rates across three synthetic test sets.</p>]]></description>
+    </item>
+    <item>
+      <title>A new scorecard tracks confidence on unfamiliar tasks</title>
+      <link>https://aurora.example/notes/confidence?edition=research&amp;utm_source=sample</link>
+      <guid>aurora-006</guid>
+      <pubDate>Tue, 08 Dec 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>A fictional team measures <strong>calibration</strong> alongside accuracy.</p>]]></description>
+    </item>
+    <item>
+      <title>A new scorecard tracks confidence on unfamiliar tasks</title>
+      <link>https://aurora.example/notes/confidence?edition=research#methods</link>
+      <guid>aurora-006-copy</guid>
+      <pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

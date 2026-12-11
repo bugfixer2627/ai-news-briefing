@@ -1,410 +1,354 @@
 const assert = require("node:assert/strict");
+const { readdirSync, readFileSync } = require("node:fs");
+const { join } = require("node:path");
 const test = require("node:test");
-
 const newsHandler = require("../api/news");
-const scrapeHandler = require("../api/scrape");
-const crawlHandler = require("../api/crawl");
-const crawlStatusHandler = require("../api/crawl/status");
-const jobsHandler = require("../api/jobs/scan");
+const { limits } = require("../lib/news/config");
+const { demoSources } = require("../lib/news/demo");
+const { canonicalUrl, normalizeArticle, normalizeDate, selectSourceArticles } = require("../lib/news/articles");
+const { feedEntries } = require("../lib/news/xml");
 
-function mockResponse() {
-  return {
-    headers: {},
-    statusCode: 200,
-    body: undefined,
-    setHeader(name, value) {
-      this.headers[name] = value;
-    },
-    status(code) {
-      this.statusCode = code;
-      return this;
-    },
-    json(value) {
-      this.body = value;
-      return this;
-    },
-  };
+const [aurora, tideline, paperKite] = demoSources;
+const fixedClock = () => new Date("2026-12-10T00:00:00.000Z");
+
+async function request(handler = newsHandler, method = "GET", query = {}) {
+  const captured = { status: 200, headers: {} };
+  await handler({ method, query }, {
+    setHeader(name, value) { captured.headers[name] = value; },
+    status(code) { captured.status = code; return this; },
+    json(body) { captured.body = body; },
+  });
+  return captured;
 }
 
-test("news helpers normalize RSS items and remove markup", () => {
-  const article = newsHandler._test.normalizeItem("Example", {
+function rss(...entries) {
+  return "<rss version='2.0'><channel>" + entries.join("") + "</channel></rss>";
+}
+
+function entry(day, key = "day-" + day, guid = key, title = "Day " + day) {
+  return "<item><title>" + title + "</title>" +
+    "<link>https://example.test/" + key + "</link><guid>" + guid + "</guid>" +
+    "<pubDate>2026-12-" + String(day).padStart(2, "0") + "T12:00:00Z</pubDate></item>";
+}
+
+function fixtureHandler(sources, transport, options = {}) {
+  return newsHandler.createNewsHandler({
+    sources, transport, mode: () => "demo", now: fixedClock, ...options,
+  });
+}
+
+test("news helpers normalize RSS items and remove markup (retained baseline)", () => {
+  const { article } = normalizeArticle({ ...aurora, name: "Example" }, {
     title: "A &amp; B",
     link: "https://example.com/story",
     pubDate: "Wed, 10 Sep 2026 10:00:00 GMT",
     description: "<p>Useful <strong>summary</strong>.</p>",
-  });
+  }, limits);
 
   assert.equal(article.source, "Example");
   assert.equal(article.title, "A & B");
   assert.equal(article.summary, "Useful summary.");
   assert.equal(article.publishedAt, "2026-09-10T10:00:00.000Z");
-  assert.match(article.id, /^[a-f0-9]{20}$/);
+  assert.match(article.id, /^[a-f0-9]{64}$/);
 });
 
-test("scrape URL validation accepts public web URLs and rejects unsafe schemes", () => {
-  assert.equal(scrapeHandler._test.validateUrl("https://example.com/story").hostname, "example.com");
-  assert.throws(() => scrapeHandler._test.validateUrl("file:///etc/passwd"), /Only http/);
-  assert.throws(() => scrapeHandler._test.validateUrl("http://127.0.0.1/private"), /public webpage/);
-  assert.equal(scrapeHandler._test.validateUrl("https://fcbusiness.com/news").hostname, "fcbusiness.com");
-});
-
-test("scrape route explains a missing server-side key", async () => {
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  delete process.env.FIRECRAWL_API_KEY;
-  const response = mockResponse();
-
-  await scrapeHandler({ method: "POST", body: { url: "https://example.com/story" } }, response);
-
-  if (previousKey !== undefined) process.env.FIRECRAWL_API_KEY = previousKey;
-  assert.equal(response.statusCode, 503);
-  assert.match(response.body.error, /not configured/);
-});
-
-test("scrape route returns only its normalized limited shape", async () => {
-  const previousFetch = global.fetch;
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  process.env.FIRECRAWL_API_KEY = "test-key-not-real";
-  global.fetch = async () => ({
-    ok: true,
-    status: 200,
-    async json() {
-      return {
-        success: true,
-        data: {
-          markdown: "Readable page content",
-          metadata: {
-            title: "Example story",
-            description: "Example description",
-            sourceURL: "https://www.example.com/story",
-          },
-        },
-      };
-    },
+test("default demo parses mixed RSS and Atom and uses no outbound fetch", async (t) => {
+  const previousMode = process.env.NEWS_MODE;
+  delete process.env.NEWS_MODE;
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.NEWS_MODE;
+    else process.env.NEWS_MODE = previousMode;
+  });
+  const calls = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("unexpected network call");
   });
 
-  const response = mockResponse();
-  await scrapeHandler({ method: "POST", body: { url: "https://example.com/story" } }, response);
+  const result = await request(newsHandler, "GET", { mode: "live", url: "https://example.test" });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.mode, "demo");
+  assert.equal(result.headers["Cache-Control"], "no-store");
+  assert.equal(calls.mock.callCount(), 0);
+  assert.deepEqual(result.body.sources, { requested: 3, succeeded: 3, failed: 0, disabled: 0 });
+  assert.equal(result.body.articles.length, 6);
+  assert.equal(result.body.articles[0].url, "https://tideline.example/stories/review-tools");
+  assert.equal(result.body.articles[0].publishedAt, "2026-12-09T08:00:00.000Z");
+  assert.equal(result.body.articles.at(-1).publishedAt, "");
+  assert.ok(result.body.articles.every(({ source }) => source.includes("(fictional)")));
+  assert.deepEqual(result.body.sourceResults.map(({ entryCount, uniqueCount }) => [entryCount, uniqueCount]),
+    [[3, 2], [2, 2], [2, 2]]);
+});
 
-  global.fetch = previousFetch;
-  if (previousKey === undefined) delete process.env.FIRECRAWL_API_KEY;
-  else process.env.FIRECRAWL_API_KEY = previousKey;
+test("fixed demo inputs and clock give identical complete responses on repeat runs", async () => {
+  const handler = newsHandler.createNewsHandler({ mode: () => "demo", now: fixedClock });
+  const first = await request(handler);
+  const second = await request(handler);
+  assert.deepEqual(first, second);
+  assert.equal(first.body.generatedAt, fixedClock().toISOString());
+  assert.ok(first.body.sourceResults.every(({ startedAt, finishedAt }) =>
+    startedAt === fixedClock().toISOString() && finishedAt === fixedClock().toISOString()));
+});
 
-  assert.equal(response.statusCode, 200);
-  assert.deepEqual(Object.keys(response.body).sort(), [
-    "content",
-    "description",
-    "domain",
-    "title",
-    "url",
+test("selects the newest six from the original seven-entry out-of-order case", async () => {
+  const xml = rss(...Array.from({ length: 7 }, (_, index) => entry(index + 1)));
+  const { body } = await request(fixtureHandler([aurora], () => new Response(xml)));
+  assert.deepEqual(body.articles.map(({ title }) => title),
+    ["Day 7", "Day 6", "Day 5", "Day 4", "Day 3", "Day 2"]);
+  assert.equal(body.sourceResults[0].uniqueCount, 7);
+});
+
+test("duplicate IDs do not consume source slots in the Phase 0 replay", async () => {
+  const xml = rss(entry(1, "one"), entry(2, "two"), entry(3, "three"), entry(4, "four"),
+    entry(6, "six"), entry(6, "six"), entry(7, "seven"));
+  const { body } = await request(fixtureHandler([aurora], () => new Response(xml)));
+  assert.deepEqual(body.articles.map(({ title }) => title),
+    ["Day 7", "Day 6", "Day 4", "Day 3", "Day 2", "Day 1"]);
+  assert.equal(new Set(body.articles.map(({ id }) => id)).size, 6);
+  assert.equal(body.sourceResults[0].validCount, 7);
+});
+
+test("resolves transitive GUID and URL duplicates regardless of input order", () => {
+  const values = [
+    { title: "Older alias", link: "https://example.test/a#note", guid: "common", pubDate: "2026-12-01" },
+    { title: "Bridge", link: "https://example.test/b?utm_source=demo", guid: "common", pubDate: "2026-12-02" },
+    { title: "Newest", link: "https://EXAMPLE.test:443/b#section", guid: "other", pubDate: "2026-12-03" },
+    { title: "Newest", link: "https://example.test/b?chapter=2", guid: "distinct", pubDate: "2026-12-03" },
+  ];
+  const selected = selectSourceArticles(aurora, values, limits);
+  assert.deepEqual(selected, selectSourceArticles(aurora, [...values].reverse(), limits));
+  assert.deepEqual(selected.articles.map(({ url }) => url),
+    ["https://example.test/b", "https://example.test/b?chapter=2"]);
+});
+
+test("deduplicates canonical links across sources while keeping GUIDs source scoped", async () => {
+  const feeds = new Map([
+    [aurora.id, rss(entry(1, "same", "shared"), entry(5, "unique-a", "local"))],
+    [tideline.id, rss(entry(2, "same", "another"), entry(4, "unique-b", "local"))],
   ]);
-  assert.equal(response.body.domain, "example.com");
-  assert.equal(response.body.content, "Readable page content");
+  const handler = fixtureHandler([aurora, tideline], (source) => new Response(feeds.get(source.id)));
+  const { body } = await request(handler);
+  assert.deepEqual(body.articles.map(({ title }) => title), ["Day 5", "Day 4", "Day 2"]);
+  assert.equal(body.articles.at(-1).source, tideline.name);
 });
 
-test("crawl start uses Firecrawl Crawl with classroom limits at depths 1, 2, and 3", async () => {
-  const previousFetch = global.fetch;
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  const requestBodies = [];
-  process.env.FIRECRAWL_API_KEY = "test-key-not-real";
-  global.fetch = async (_endpoint, options) => {
-    requestBodies.push(JSON.parse(options.body));
-    return {
-      ok: true,
-      status: 200,
-      async json() {
-        return { success: true, id: "123e4567-e89b-12d3-a456-426614174000" };
-      },
-    };
-  };
-
-  try {
-    for (const depth of [1, 2, 3]) {
-      const response = mockResponse();
-      await crawlHandler(
-        { method: "POST", body: { url: "https://example.com/lessons", depth } },
-        response,
-      );
-      assert.equal(response.statusCode, 202);
-      assert.equal(response.body.depth, depth);
-      assert.equal(response.body.limit, 25);
-    }
-  } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.FIRECRAWL_API_KEY;
-    else process.env.FIRECRAWL_API_KEY = previousKey;
-  }
-
-  assert.deepEqual(requestBodies.map((body) => body.maxDiscoveryDepth), [1, 2, 3]);
-  requestBodies.forEach((body) => {
-    assert.equal(body.sitemap, "skip");
-    assert.equal(body.crawlEntireDomain, true);
-    assert.equal(body.allowExternalLinks, false);
-    assert.equal(body.allowSubdomains, false);
-    assert.equal(body.ignoreQueryParameters, true);
-    assert.equal(body.ignoreRobotsTxt, false);
-    assert.equal(body.limit, 25);
-    assert.equal(body.scrapeOptions.onlyMainContent, true);
-  });
+test("caps the three-source briefing at 18 after sorting individual sources", async () => {
+  const handler = fixtureHandler(demoSources, (source) =>
+    new Response(rss(...Array.from({ length: 9 }, (_, index) =>
+      entry(index + 1, source.id + "-" + index)))));
+  const { body } = await request(handler);
+  assert.equal(body.articles.length, 18);
+  assert.deepEqual(body.sourceResults.map(({ returnedCount }) => returnedCount), [6, 6, 6]);
+  assert.equal(body.articles[0].title, "Day 9");
+  assert.equal(body.articles.at(-1).title, "Day 4");
 });
 
-test("crawl start rejects depth 0, private URLs, downloads, and login pages", async () => {
-  for (const body of [
-    { url: "https://example.com", depth: 0 },
-    { url: "http://localhost", depth: 1 },
-    { url: "https://example.com/report.pdf", depth: 1 },
-    { url: "https://example.com/login", depth: 1 },
+test("accepts only well-formed absolute web links and strips approved tracking keys", () => {
+  const original = "https://EXAMPLE.test:443/story?q=x%20y&utm_source=demo&ref=keep&v=1&v=2#section";
+  assert.equal(canonicalUrl(original, ["utm_source"]),
+    "https://example.test/story?q=x%20y&ref=keep&v=1&v=2");
+  assert.equal(canonicalUrl(original), "https://example.test/story?q=x%20y&utm_source=demo&ref=keep&v=1&v=2");
+  for (const invalid of [
+    "javascript:alert(0)", "file:///sample", "/stories", "https://", "https:////example.test",
+    "https://user:password@example.test", "https://@example.test", "https://example.test:65536",
+    "https://exa mple.test", "https://example.test/%zz", "https://example.test\\broken",
   ]) {
-    const response = mockResponse();
-    await crawlHandler({ method: "POST", body }, response);
-    assert.equal(response.statusCode, 400);
+    assert.equal(canonicalUrl(invalid), "", invalid);
   }
 });
 
-test("crawl status reports progress without returning unfinished page content", async () => {
-  const previousFetch = global.fetch;
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  process.env.FIRECRAWL_API_KEY = "test-key-not-real";
-  global.fetch = async () => ({
-    ok: true,
-    status: 200,
-    async json() {
-      return {
-        status: "scraping",
-        completed: 12,
-        total: 18,
-        data: [{ markdown: "Unfinished content", metadata: { sourceURL: "https://example.com" } }],
-      };
-    },
-  });
-
-  const response = mockResponse();
-  try {
-    await crawlStatusHandler(
-      {
-        method: "GET",
-        query: {
-          id: "123e4567-e89b-12d3-a456-426614174000",
-          url: "https://example.com/start",
-        },
-      },
-      response,
-    );
-  } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.FIRECRAWL_API_KEY;
-    else process.env.FIRECRAWL_API_KEY = previousKey;
+test("preserves timestamps in UTC and keeps missing or invalid dates last", () => {
+  assert.equal(normalizeDate("2026-12-09T09:00:00+01:00"), "2026-12-09T08:00:00.000Z");
+  assert.equal(normalizeDate("2026-12-09"), "2026-12-09T00:00:00.000Z");
+  assert.equal(normalizeDate("Wed, 09 Dec 2026 09:00:00 +0100"), "2026-12-09T08:00:00.000Z");
+  for (const unavailable of ["", "not a date", "2026-02-30", "31 Feb 2026 12:00 GMT", "2026-12-09T09:00:00"]) {
+    assert.equal(normalizeDate(unavailable), "");
   }
 
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.body.status, "scraping");
-  assert.equal(response.body.completed, 12);
-  assert.deepEqual(response.body.pages, []);
-  assert.match(response.body.message, /12 pages retrieved/);
+  const items = [
+    { link: "https://example.test/a", pubDate: "invalid" },
+    { link: "https://example.test/c", pubDate: "2026-12-09" },
+    { link: "https://example.test/b", pubDate: "2026-12-09" },
+    { title: "Missing link" },
+  ];
+  const { articles } = selectSourceArticles(aurora, items, limits);
+  assert.deepEqual(articles.map(({ url }) => url),
+    ["https://example.test/b", "https://example.test/c", "https://example.test/a"]);
+  assert.deepEqual(articles.map(({ title, summary }) => [title, summary]),
+    Array.from({ length: 3 }, () => ["Untitled story", ""]));
 });
 
-test("crawl status returns at most 25 same-domain compact page cards", async () => {
-  const previousFetch = global.fetch;
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  process.env.FIRECRAWL_API_KEY = "test-key-not-real";
-  global.fetch = async () => ({
-    ok: true,
-    status: 200,
-    async json() {
-      return {
-        status: "completed",
-        completed: 30,
-        total: 30,
-        data: [
-          ...Array.from({ length: 30 }, (_, index) => ({
-            markdown: `# Lesson ${index + 1}\n\n[Read more](https://example.com/more) with useful content.`,
-            metadata: {
-              title: `Lesson ${index + 1}`,
-              sourceURL: `https://example.com/lesson-${index + 1}#section`,
-            },
-          })),
-          {
-            markdown: "External page",
-            metadata: { title: "External", sourceURL: "https://outside.example/page" },
-          },
-          {
-            markdown: "Subdomain page",
-            metadata: { title: "Subdomain", sourceURL: "https://blog.example.com/page" },
-          },
-        ],
-      };
-    },
-  });
+test("limits title and summary including ellipsis and rejects an oversize article URL", () => {
+  const lowLimits = { ...limits, titleLength: 5, summaryLength: 6, urlLength: 32 };
+  const normalized = normalizeArticle(aurora, {
+    link: "https://example.test/a",
+    title: "sample title",
+    description: "<script>hidden</script><p>sample summary</p>",
+  }, lowLimits);
+  assert.equal(normalized.article.title, "samp…");
+  assert.equal(normalized.article.summary, "sampl…");
+  assert.equal(normalizeArticle(aurora, { link: "https://example.test/too-long-for-a-test" }, lowLimits), null);
+});
 
-  const response = mockResponse();
-  try {
-    await crawlStatusHandler(
-      {
-        method: "GET",
-        query: {
-          id: "123e4567-e89b-12d3-a456-426614174000",
-          url: "https://example.com/start",
-        },
-      },
-      response,
-    );
-  } finally {
-    global.fetch = previousFetch;
-    if (previousKey === undefined) delete process.env.FIRECRAWL_API_KEY;
-    else process.env.FIRECRAWL_API_KEY = previousKey;
+test("rejects unsupported XML and malformed structures before using them as feeds", () => {
+  for (const [xml, status] of [
+    ["<html><body>fixture</body></html>", "unsupported"],
+    ["<!DOCTYPE rss><rss><channel/></rss>", "unsupported"],
+    ["<?xml-stylesheet href='style.xsl'?><rss><channel/></rss>", "unsupported"],
+    ["<?xml version='1.0' encoding='UTF-16'?><rss><channel/></rss>", "unsupported"],
+    ["<rss><channel></rss>", "malformed"],
+    ["<rss><channel/></rss><feed/>", "malformed"],
+    ["<rss><channel><item><title>&custom;</title></item></channel></rss>", "malformed"],
+    ["<rss><channel><item><title>&#0;</title></item></channel></rss>", "malformed"],
+  ]) {
+    assert.throws(() => feedEntries(xml, limits), { status });
   }
 
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.body.status, "completed");
-  assert.equal(response.body.pages.length, 25);
-  assert.equal(response.body.pageCount, 25);
-  assert.equal(response.body.capReached, true);
-  assert.match(response.body.message, /25-page classroom limit/);
-  response.body.pages.forEach((page) => {
-    assert.equal(new URL(page.url).hostname, "example.com");
-    assert.ok(page.excerpt.length <= 361);
-    assert.equal("markdown" in page, false);
+  const cdata = rss("<item><description><![CDATA[A < B & C]]></description></item>");
+  assert.equal(feedEntries(cdata, limits)[0].description["#cdata"], "A < B & C");
+  assert.deepEqual(feedEntries("<rss><!-- fixture --><channel/></rss>", limits), []);
+});
+
+test("enforces configured XML structure limits on small fixtures", () => {
+  assert.throws(() => feedEntries(rss(entry(1)), { ...limits, xmlDepth: 3 }), { status: "unsupported" });
+  assert.throws(() => feedEntries(rss(entry(1)), { ...limits, xmlElements: 4 }), { status: "unsupported" });
+  const xml = "<rss version='" + "x".repeat(20) + "'><channel/></rss>";
+  assert.throws(() => feedEntries(xml, { ...limits, xmlTagLength: 16 }), { status: "unsupported" });
+});
+
+test("a valid empty feed is a successful source and differs from unusable entries", async () => {
+  const handler = fixtureHandler([aurora, tideline], (source) => new Response(
+    source === aurora ? rss() : rss("<item><title>No link</title></item>")));
+  const { status, body } = await request(handler);
+  assert.equal(status, 200);
+  assert.deepEqual(body.articles, []);
+  assert.deepEqual(body.sourceResults.map((source) => source.status), ["empty", "invalid_entries"]);
+});
+
+test("isolates HTTP and malformed XML failures amidst successful collection", async () => {
+  const handler = fixtureHandler(demoSources, (source) => {
+    if (source === aurora) return new Response(rss(entry(1)));
+    if (source === tideline) return new Response("<rss><channel>");
+    return new Response(null, { status: 503 });
   });
+  const { status, headers, body } = await request(handler);
+  assert.equal(status, 200);
+  assert.equal(headers["Cache-Control"], "no-store");
+  assert.equal(body.articles.length, 1);
+  assert.equal(body.warnings.length, 2);
+  assert.deepEqual(body.sourceResults.map((source) => source.status), ["ok", "malformed", "http_error"]);
+  assert.equal(body.sourceResults[2].httpStatus, 503);
 });
 
-function extractedJob(overrides = {}) {
-  return {
-    title: "Junior Data Analyst",
-    employer: "Example Agency",
-    location: "London",
-    jobUrl: "https://example.com/jobs/junior-data-analyst",
-    postedDate: "2026-09-10",
-    employmentType: "Full time",
-    description: "Graduate role supporting digital public services.",
-    juniorEvidence: ["The posting welcomes graduates with 0–2 years of experience."],
-    transferableSkills: ["Data analysis", "Presentations", "Stakeholder communication"],
-    futureRelevantSignals: ["Digital services", "Data-driven decision making"],
-    learningSignals: ["Structured training"],
-    seniorityWarnings: [],
-    ...overrides,
-  };
-}
-
-test("job URL validation deduplicates and rejects unsafe or excessive input", () => {
-  assert.equal(
-    jobsHandler._test.validateUrls(["https://example.com/jobs", "https://example.com/jobs"]).length,
-    1,
-  );
-  assert.throws(() => jobsHandler._test.validateUrls([]), /at least one/);
-  assert.throws(
-    () => jobsHandler._test.validateUrls(Array.from({ length: 6 }, (_, index) => `https://example.com/${index}`)),
-    /no more than 5/,
-  );
-  assert.throws(() => jobsHandler._test.validateUrls(["http://localhost/jobs"]), /public webpage/);
+test("reports a recoverable total failure, including network and rate-limit diagnostics", async () => {
+  const handler = fixtureHandler(demoSources, (source) => {
+    if (source === aurora) throw new Error("private detail from transport");
+    if (source === tideline) return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+    return new Response("<html/>");
+  });
+  const { status, headers, body } = await request(handler);
+  assert.equal(status, 502);
+  assert.equal(headers["Cache-Control"], "no-store");
+  assert.match(body.error, /Try reloading/);
+  assert.deepEqual(body.articles, []);
+  assert.deepEqual(body.sourceResults.map((source) => source.status), ["network_error", "rate_limited", "unsupported"]);
+  assert.equal(body.sourceResults[1].retryAfterSeconds, 60);
+  assert.doesNotMatch(JSON.stringify(body), /private detail/);
 });
 
-test("job ranking excludes clearly senior roles and creates exactly three evidence bullets", () => {
-  const sourceUrl = "https://example.com/jobs";
-  const junior = jobsHandler._test.normalizeJob(extractedJob(), sourceUrl, "example.com");
-  const senior = jobsHandler._test.normalizeJob(
-    extractedJob({
-      title: "Senior Principal Data Lead",
-      jobUrl: "https://example.com/jobs/senior-data-lead",
-      juniorEvidence: [],
-      seniorityWarnings: ["Requires more than 5 years of experience."],
-    }),
-    sourceUrl,
-    "example.com",
-  );
-  const ranked = jobsHandler._test.rankJobs([senior, junior]);
-
-  assert.equal(ranked.length, 1);
-  assert.equal(ranked[0].title, "Junior Data Analyst");
-  assert.equal(ranked[0].rank, 1);
-  assert.equal(ranked[0].reasons.length, 3);
-  assert.deepEqual(
-    ranked[0].reasons.map((reason) => reason.heading),
-    ["Accessible start", "Skills you can build", "Career exposure"],
-  );
-  ranked[0].reasons.forEach((reason) => assert.ok(reason.text.length <= 221));
-  assert.equal("description" in ranked[0], false);
+test("enforces streamed byte limits with and without a Content-Length header", async () => {
+  let cancelled = 0;
+  const stream = () => new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(20)); },
+    cancel() { cancelled += 1; },
+  });
+  const handler = fixtureHandler([aurora, tideline], (source) => new Response(stream(), {
+    headers: source === aurora ? { "Content-Length": "99" } : {},
+  }), { limits: { responseBytes: 32 } });
+  const { body } = await request(handler);
+  assert.deepEqual(body.sourceResults.map((source) => source.status), ["oversized", "oversized"]);
+  assert.equal(cancelled, 2);
 });
 
-test("job scan keeps valid results when another source fails", async () => {
-  const previousFetch = global.fetch;
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  process.env.FIRECRAWL_API_KEY = "test-key-not-real";
-  global.fetch = async (_endpoint, options) => {
-    const requestUrl = JSON.parse(options.body).url;
-    if (requestUrl.includes("broken")) {
-      return { ok: false, status: 500, async json() { return { success: false }; } };
-    }
-    return {
-      ok: true,
-      status: 200,
-      async json() {
-        return { success: true, data: { json: { jobs: [extractedJob()] } } };
-      },
+test("reports invalid UTF-8 and cancels an unfinished response at its deadline", async () => {
+  let cancelled = false;
+  const hanging = new ReadableStream({ cancel() { cancelled = true; } });
+  const handler = fixtureHandler([aurora, tideline], (source) =>
+    new Response(source === aurora ? new Uint8Array([0xff]) : hanging),
+  { limits: { sourceTimeoutMs: 40 } });
+  const { body } = await request(handler);
+  assert.deepEqual(body.sourceResults.map((source) => source.status), ["malformed", "timeout"]);
+  assert.equal(cancelled, true);
+});
+
+test("concurrent source requests respect source and overall deadlines", async () => {
+  for (const timeouts of [
+    { sourceTimeoutMs: 45, collectionTimeoutMs: 1000 },
+    { sourceTimeoutMs: 1000, collectionTimeoutMs: 45 },
+  ]) {
+    const signals = [];
+    let releaseHealthy;
+    const startHealthy = new Promise((resolve) => { releaseHealthy = resolve; });
+    const transport = (source, signal) => {
+      signals.push(signal);
+      if (signals.length === 3) releaseHealthy();
+      if (source === aurora) return startHealthy.then(() => new Response(rss(entry(1))));
+      return new Promise(() => {}); // Simulates an adapter that fails to settle on abort.
     };
-  };
-
-  const response = mockResponse();
-  await jobsHandler(
-    {
-      method: "POST",
-      body: { urls: ["https://example.com/jobs", "https://broken.example/jobs"] },
-    },
-    response,
-  );
-
-  global.fetch = previousFetch;
-  if (previousKey === undefined) delete process.env.FIRECRAWL_API_KEY;
-  else process.env.FIRECRAWL_API_KEY = previousKey;
-
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.body.jobs.length, 1);
-  assert.deepEqual(response.body.sources.map((source) => source.status), ["extracted", "failed"]);
+    const handler = fixtureHandler(demoSources, transport, { limits: timeouts });
+    const { status, body } = await request(handler);
+    assert.equal(status, 200);
+    assert.deepEqual(body.sourceResults.map((source) => source.status), ["ok", "timeout", "timeout"]);
+    assert.ok(signals.slice(1).every((signal) => signal.aborted));
+  }
 });
 
-test("job scan accepts five sources and limits the merged recommendation list to five", async () => {
-  const previousFetch = global.fetch;
-  const previousKey = process.env.FIRECRAWL_API_KEY;
-  let requestCount = 0;
-  process.env.FIRECRAWL_API_KEY = "test-key-not-real";
-  global.fetch = async (_endpoint, options) => {
-    requestCount += 1;
-    const requestUrl = JSON.parse(options.body).url;
-    const index = new URL(requestUrl).pathname.split("/").filter(Boolean).at(-1);
-    return {
-      ok: true,
-      status: 200,
-      async json() {
-        return {
-          success: true,
-          data: {
-            json: {
-              jobs: [
-                extractedJob({
-                  title: `Graduate Analyst ${index}`,
-                  jobUrl: `${requestUrl}/role`,
-                }),
-              ],
-            },
-          },
-        };
-      },
-    };
+test("configured live sources stay disabled and the handler performs no fetch", async (t) => {
+  const previousMode = process.env.NEWS_MODE;
+  process.env.NEWS_MODE = "live";
+  t.after(() => {
+    if (previousMode === undefined) delete process.env.NEWS_MODE;
+    else process.env.NEWS_MODE = previousMode;
+  });
+  const calls = t.mock.method(globalThis, "fetch", async () => { throw new Error("unexpected fetch"); });
+  const { status, headers, body } = await request();
+  assert.equal(status, 503);
+  assert.equal(headers["Cache-Control"], "no-store");
+  assert.deepEqual(body.sources, { requested: 3, succeeded: 0, failed: 0, disabled: 3 });
+  assert.ok(body.sourceResults.every((source) => source.status === "disabled" && source.startedAt === null));
+  assert.equal(calls.mock.callCount(), 0);
+});
+
+test("mock-approved live source enforces field approval and proposed cache policy", async () => {
+  const approved = { ...aurora, approved: true, fields: ["title", "url"] };
+  const unapproved = { ...tideline, approved: true, fields: ["title"] };
+  const transport = (source) => {
+    assert.equal(source.id, approved.id);
+    return new Response(rss("<item><title>Title</title><link>https://example.test/article</link>" +
+      "<pubDate>2026-12-10</pubDate><description>Not approved</description></item>"));
   };
+  const live = (sources) => fixtureHandler(sources, transport, { mode: () => "live" });
+  const complete = await request(live([approved]));
+  assert.equal(complete.headers["Cache-Control"], "public, max-age=0, s-maxage=300");
+  assert.equal(complete.body.articles[0].summary, "");
+  assert.equal(complete.body.articles[0].publishedAt, "");
+  const partial = await request(live([approved, unapproved]));
+  assert.equal(partial.headers["Cache-Control"], "no-store");
+  assert.equal(partial.body.sourceResults[1].status, "disabled");
+});
 
-  const response = mockResponse();
-  await jobsHandler(
-    {
-      method: "POST",
-      body: { urls: Array.from({ length: 5 }, (_, index) => `https://example.com/jobs/${index + 1}`) },
-    },
-    response,
-  );
+test("supports GET only and the release includes just the news route", async () => {
+  const result = await request(newsHandler, "POST");
+  assert.equal(result.status, 405);
+  assert.equal(result.headers.Allow, "GET");
 
-  global.fetch = previousFetch;
-  if (previousKey === undefined) delete process.env.FIRECRAWL_API_KEY;
-  else process.env.FIRECRAWL_API_KEY = previousKey;
-
-  assert.equal(response.statusCode, 200);
-  assert.equal(requestCount, 5);
-  assert.equal(response.body.jobs.length, 5);
-  response.body.jobs.forEach((job) => assert.equal(job.reasons.length, 3));
+  const root = join(__dirname, "..");
+  function apiFiles(relativePath) {
+    return readdirSync(join(root, "api", relativePath), { withFileTypes: true }).flatMap((file) => {
+      const path = join(relativePath, file.name);
+      return file.isDirectory() ? apiFiles(path) : [path];
+    });
+  }
+  assert.deepEqual(apiFiles(""), ["news.js"]);
+  const client = readFileSync(join(root, "index.html"), "utf8") +
+    readFileSync(join(root, "script.js"), "utf8");
+  assert.doesNotMatch(client, /Deep Read|Web Explorer|Junior Job Scout|\/api\/(?:scrape|crawl|jobs)/i);
 });
