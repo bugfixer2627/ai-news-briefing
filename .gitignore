@@ -1,6 +1,7 @@
 node_modules/
 .npm-cache/
 .vercel/
+/dist/
 .env
 .env.*
 !.env.example

@@ -37,6 +37,9 @@ jobs:
       - name: Check syntax
         run: npm run check
 
+      - name: Build public static assets
+        run: npm run build
+
       - name: Run Node tests
         run: npm test
 

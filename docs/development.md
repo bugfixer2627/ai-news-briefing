@@ -16,6 +16,7 @@ npm run check
 npm test
 npm exec -- playwright install chromium
 npm run test:browser
+npm run build
 npm audit
 npm audit --omit=dev
 ```
@@ -23,5 +24,7 @@ npm audit --omit=dev
 On Linux, use `npm exec -- playwright install --with-deps chromium` when browser system libraries need installing. For an existing Edge or Chrome installation, set `BRIEFING_BROWSER_CHANNEL` to `msedge` or `chrome` before running browser tests. Playwright is pinned as a development dependency.
 
 The browser suite starts its own loopback server. It demonstrates normal collection, one unavailable source, total failure, retry and recovery using the same handler and local fixtures. It also checks source and text filters, small screens, keyboard focus and zero page or handler requests to external services. To save private review screenshots, set `BRIEFING_SCREENSHOTS` to a directory outside the repository before running the suite. No screenshots are written by default.
+
+`npm run build` creates the three public UI assets in `dist/`. The Vercel configuration uses that directory for static output and includes the synthetic XML fixtures in the existing `api/news.js` function. The build stops if it finds an unexpected file in `dist/`.
 
 See the [feed release policy](release-decisions.md) for source approvals and the feed contract.

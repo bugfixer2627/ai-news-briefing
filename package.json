@@ -5,7 +5,8 @@
   "description": "A fixture-first AI news briefing built with RSS and Atom.",
   "scripts": {
     "start": "node server/local.js",
-    "check": "node --check script.js && node --check server/local.js && node --check api/news.js && node --check lib/news/config.js && node --check lib/news/demo.js && node --check lib/news/transport.js && node --check lib/news/xml.js && node --check lib/news/articles.js && node --check qa/browser.cjs",
+    "build": "node scripts/build-static.js",
+    "check": "node --check script.js && node --check server/local.js && node --check api/news.js && node --check lib/news/config.js && node --check lib/news/demo.js && node --check lib/news/transport.js && node --check lib/news/xml.js && node --check lib/news/articles.js && node --check qa/browser.cjs && node --check scripts/build-static.js",
     "test": "node --test",
     "test:browser": "node --test qa/browser.cjs"
   },
