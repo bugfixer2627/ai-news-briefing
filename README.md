@@ -110,4 +110,4 @@ The demo is fictional. Live collection remains disabled pending source-specific 
 
 ## Licence
 
-An application licence has not been assigned.
+This project is licensed under the [MIT License](LICENSE).
