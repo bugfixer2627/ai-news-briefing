@@ -2,22 +2,40 @@
 
 [![Briefing checks](https://github.com/bugfixer2627/ai-news-briefing/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/bugfixer2627/ai-news-briefing/actions/workflows/checks.yml)
 
-AI News Briefing is a small RSS and Atom aggregator for AI-related reporting. It collects feeds concurrently, turns their entries into consistent article records and gives readers a single briefing with source status. Headlines and summaries come from feed data. The application uses no generative AI service.
-
-## Demo
+AI News Briefing is a small RSS and Atom aggregator for AI-related reporting. It collects feeds concurrently, turns their entries into consistent article records and gives readers a single briefing with source status. Headlines and summaries come from feed data.
 
 [**Open the Live Demo**](https://ai-news-briefing-eight.vercel.app/) and select **Load briefing**.
 
-The demo reads original synthetic RSS and Atom files and shows six unique sample stories, three fictional sources and the UTC retrieval time. Search headlines and summaries, filter by source or reset both filters. Sample dates are fictional and `.example` references appear as text.
+## Visual Showcase
 
-![Desktop briefing showing six fictional stories, source availability, and search and source filters](docs/screenshots/briefing-desktop.png)
+The demo uses synthetic RSS and Atom fixtures. Its stories, sources and dates are fictional, and `.example` references appear as text. Live publisher collection is disabled. The application uses no generative AI.
 
-<details>
-<summary>Mobile screenshot</summary>
+![Full desktop briefing with six fictional stories, three available sources, the UTC retrieval time and search controls](docs/screenshots/briefing-desktop.png)
 
-![Mobile briefing showing source status, stacked filters, and the six sample stories](docs/screenshots/briefing-mobile.png)
+*Desktop briefing with the complete set of sample stories and source status.*
 
-</details>
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/briefing-source-filter.png"><img src="docs/screenshots/briefing-source-filter.png" width="100%" alt="Aurora Research Desk selected in the source filter, showing two stories out of six"></a>
+      <br><strong>Source filtering</strong><br>Select Aurora Research Desk to see its two stories.
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/briefing-search.png"><img src="docs/screenshots/briefing-search.png" width="100%" alt="Search for calibration showing one matching story with the term in its summary"></a>
+      <br><strong>Search</strong><br>Search for <code>calibration</code> to find the story whose summary mentions it.
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="docs/screenshots/briefing-source-diagnostics.png"><img src="docs/screenshots/briefing-source-diagnostics.png" width="620" alt="Controlled local failure with Tideline AI Journal unavailable, two sources available and four stories returned"></a>
+  <br><strong>Source diagnostics</strong><br>A controlled local test makes one fictional feed unavailable. The other two still return four stories.
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/briefing-mobile.png" width="300" alt="Mobile briefing with source status, a labelled search field, a source selector and a reset button">
+  <br><strong>Mobile briefing</strong><br>Source status and labelled filters stack in a single column.
+</p>
 
 ## What it does
 
